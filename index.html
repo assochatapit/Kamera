@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Aparat</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: #000;
+      overflow: hidden;
+    }
+
+    video {
+      display: none;
+    }
+
+    /* Górny czarny pasek aparatu */
+    .top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 86px;
+      padding-top: env(safe-area-inset-top, 12px);
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 22px;
+      padding-right: 22px;
+      z-index: 20;
+    }
+
+    .top-icon-btn {
+      background: none;
+      border: none;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 36px;
+      height: 36px;
+      cursor: pointer;
+      opacity: 0.92;
+    }
+
+    .top-icon-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
+    /* Wizjer kamery (proporcja zbliżona do 4:3 jak w aparacie iPhone'a) */
+    .viewfinder-wrap {
+      position: fixed;
+      top: 86px;
+      bottom: 168px;
+      left: 0;
+      right: 0;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Krótki efekt migawki przy naciśnięciu spustu */
+    #shutterFlash {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 90ms ease-out;
+    }
+
+    /* Dolny panel aparatu */
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 168px;
+      padding-bottom: env(safe-area-inset-bottom, 14px);
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-top: 12px;
+      z-index: 20;
+    }
+
+    .modes-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .modes-row .active-mode {
+      color: #ffd60a;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 32px 10px 32px;
+    }
+
+    /* Miniatura galerii w lewym dolnym rogu (działa też jako dyskretny reset) */
+    .gallery-thumb {
+      width: 46px;
+      height: 46px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #2c2c2e, #1c1c1e);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .gallery-thumb svg {
+      width: 22px;
+      height: 22px;
+      fill: rgba(255, 255, 255, 0.75);
+    }
+
+    /* Przycisk migawki */
+    .shutter-outer {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 3.5px solid #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      background: transparent;
+    }
+
+    .shutter-inner {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.08s ease;
+    }
+
+    .shutter-outer:active .shutter-inner {
+      transform: scale(0.88);
+    }
+
+    /* Przycisk zmiany kamery po prawej */
+    .flip-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      border: none;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .flip-btn svg {
+      width: 22px;
+      height: 22px;
+      fill: currentColor;
+    }
+
+    /* Ukryte menu wywoływane przez HDR */
+    #secretMenu {
+      position: fixed;
+      top: 94px;
+      right: 16px;
+      z-index: 30;
+      width: 230px;
+      background: rgba(24, 24, 26, 0.94);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    #secretMenu.open {
+      display: flex;
+    }
+
+    #secretMenu select,
+    #secretMenu input[type="range"],
+    #secretMenu button {
+      width: 100%;
+      border-radius: 8px;
+    }
+
+    #secretMenu select {
+      padding: 7px 8px;
+      background: #2c2c2e;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    #secretMenu button {
+      padding: 8px;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Ekran startowy */
+    #startScreen {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 28px;
+      text-align: center;
+    }
+
+    #startScreen button {
+      background: #ffd60a;
+      color: #000;
+      border: none;
+      border-radius: 999px;
+      padding: 14px 28px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <video id="video" playsinline muted></video>
+  <div id="shutterFlash"></div>
+
+  <!-- Górny pasek jak w aparacie iPhone'a -->
+  <div class="top-bar">
+    <button class="top-icon-btn" id="flashBtn" aria-label="Błysk">
+      <svg viewBox="0 0 24 24"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
+    </button>
+
+    <button class="top-icon-btn" id="hdrMenuBtn" aria-label="HDR">
+      HDR
+    </button>
+
+    <button class="top-icon-btn" id="liveBtn" aria-label="Live">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"/></svg>
+    </button>
+  </div>
+
+  <!-- Wizjer -->
+  <div class="viewfinder-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <!-- Dolny pasek jak w aparacie iPhone'a -->
+  <div class="bottom-bar">
+    <div class="modes-row">
+      <span>PORTRET</span>
+      <span class="active-mode">ZDJĘCIE</span>
+      <span>WIDEO</span>
+    </div>
+
+    <div class="controls-row">
+      <!-- Miniatura galerii: tapnięcie uzbraja iluzję (reset) -->
+      <button class="gallery-thumb" id="galleryResetBtn" aria-label="Galeria">
+        <svg viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+      </button>
+
+      <!-- Spust migawki -->
+      <button class="shutter-outer" id="shutterBtn" aria-label="Zrób zdjęcie">
+        <span class="shutter-inner"></span>
+      </button>
+
+      <!-- Przycisk obrotu kamery (wizualny, utrzymuje tryb selfie) -->
+      <button class="flip-btn" id="flipBtn" aria-label="Zmień kamerę">
+        <svg viewBox="0 0 24 24"><path d="M12 5V2L8 6l4 4V7c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 16.03 20 14.57 20 13c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 8.74C4.46 9.97 4 11.43 4 13c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Ukryte menu ustawień (otwierane przez HDR) -->
+  <div id="secretMenu">
+    <div style="font-weight:700; font-size:14px;">Konfiguracja karty</div>
+
+    <label>Karta w kamerze:</label>
+    <select id="cardSelect">
+      <option value="A♠">As Pik (A♠)</option>
+      <option value="K♥">Król Kier (K♥)</option>
+      <option value="Q♦">Dama Karo (Q♦)</option>
+      <option value="7♣">Siódemka Trefl (7♣)</option>
+      <option value="10♥">Dziesiątka Kier (10♥)</option>
+      <option value="J♠">Walet Pik (J♠)</option>
+    </select>
+
+    <label>Skala: <span id="scaleVal">1.00</span>x</label>
+    <input type="range" id="scaleRange" min="0.6" max="1.6" step="0.05" value="1.0" />
+
+    <label>Przesunięcie Y: <span id="offsetVal">0</span>px</label>
+    <input type="range" id="offsetRange" min="-120" max="120" step="5" value="0" />
+
+    <button id="armBtn" style="background:#ffd60a; color:#000;">Uzbrój (Reset)</button>
+    <button id="closeMenuBtn" style="background:#3a3a3c; color:#fff;">Zamknij</button>
+  </div>
+
+  <!-- Ekran startowy -->
+  <div id="startScreen">
+    <div style="font-size:20px; font-weight:700;">Aparat</div>
+    <div style="font-size:13px; color:#a1a1a6; max-width:270px;">
+      Zezwól na dostęp do kamery, aby uruchomić podgląd.
+    </div>
+    <button id="startBtn">Otwórz kamerę</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+  const video = document.getElementById('video');
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const startScreen = document.getElementById('startScreen');
+  const startBtn = document.getElementById('startBtn');
+  const secretMenu = document.getElementById('secretMenu');
+  const shutterFlash = document.getElementById('shutterFlash');
+
+  let illusionArmed = true;
+  let handWasVisible = false;
+  let lastSeenTime = 0;
+  const DISAPPEAR_DELAY_MS = 350;
+
+  let selectedCard = 'A♠';
+  let cardScale = 1.0;
+  let cardOffsetY = 0;
+
+  let smoothX = null, smoothY = null, smoothAngle = 0, smoothWidth = 140;
+  const LERP = 0.35;
+
+  const cardCanvas = document.createElement('canvas');
+  cardCanvas.width = 250;
+  cardCanvas.height = 350;
+  const cardCtx = cardCanvas.getContext('2d');
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r);
+    c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r);
+    c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  function renderCardTexture(code) {
+    const w = cardCanvas.width;
+    const h = cardCanvas.height;
+    const suit = code.slice(-1);
+    const rank = code.slice(0, -1);
+    const isRed = (suit === '♥' || suit === '♦');
+
+    cardCtx.clearRect(0, 0, w, h);
+    cardCtx.fillStyle = '#ecebe6';
+    roundRect(cardCtx, 0, 0, w, h, 18);
+    cardCtx.fill();
+
+    cardCtx.strokeStyle = 'rgba(0,0,0,0.18)';
+    cardCtx.lineWidth = 2;
+    cardCtx.stroke();
+
+    cardCtx.fillStyle = isRed ? '#b81d24' : '#181818';
+    cardCtx.textAlign = 'center';
+
+    cardCtx.font = 'bold 34px Georgia, serif';
+    cardCtx.fillText(rank, 32, 44);
+    cardCtx.font = '30px sans-serif';
+    cardCtx.fillText(suit, 32, 76);
+
+    cardCtx.save();
+    cardCtx.translate(w - 32, h - 44);
+    cardCtx.rotate(Math.PI);
+    cardCtx.fillText(rank, 0, 0);
+    cardCtx.font = '30px sans-serif';
+    cardCtx.fillText(suit, 0, 32);
+    cardCtx.restore();
+
+    cardCtx.font = '115px sans-serif';
+    cardCtx.fillText(suit, w / 2, h / 2 + 40);
+
+    const imgData = cardCtx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 0) {
+        const n = (Math.random() - 0.5) * 10;
+        d[i] += n; d[i + 1] += n; d[i + 2] += n;
+      }
+    }
+    cardCtx.putImageData(imgData, 0, 0);
+  }
+
+  renderCardTexture(selectedCard);
+
+  function armIllusion() {
+    illusionArmed = true;
+    handWasVisible = false;
+    smoothX = null;
+  }
+
+  // HDR otwiera ukryte menu ustawień
+  document.getElementById('hdrMenuBtn').addEventListener('click', () => {
+    secretMenu.classList.toggle('open');
+  });
+  document.getElementById('closeMenuBtn').addEventListener('click', () => {
+    secretMenu.classList.remove('open');
+  });
+  document.getElementById('armBtn').addEventListener('click', () => {
+    armIllusion();
+    secretMenu.classList.remove('open');
+  });
+
+  // Miniatura galerii w lewym dolnym rogu działa jako cichy reset iluzji
+  document.getElementById('galleryResetBtn').addEventListener('click', armIllusion);
+
+  // Przycisk spustu migawki daje krótki, naturalny błysk
+  document.getElementById('shutterBtn').addEventListener('click', () => {
+    shutterFlash.style.opacity = '0.85';
+    setTimeout(() => { shutterFlash.style.opacity = '0'; }, 90);
+  });
+
+  // Przełączniki HDR/Live/Flip pozostają wizualnie neutralne w trakcie pokazu
+  document.getElementById('flashBtn').addEventListener('click', (e) => {
+    e.currentTarget.style.color = e.currentTarget.style.color === 'rgb(255, 214, 10)' ? '#fff' : '#ffd60a';
+  });
+  document.getElementById('liveBtn').addEventListener('click', (e) => {
+    e.currentTarget.style.color = e.currentTarget.style.color === 'rgb(255, 214, 10)' ? '#fff' : '#ffd60a';
+  });
+
+  document.getElementById('cardSelect').addEventListener('change', (e) => {
+    selectedCard = e.target.value;
+    renderCardTexture(selectedCard);
+  });
+  document.getElementById('scaleRange').addEventListener('input', (e) => {
+    cardScale = parseFloat(e.target.value);
+    document.getElementById('scaleVal').textContent = cardScale.toFixed(2);
+  });
+  document.getElementById('offsetRange').addEventListener('input', (e) => {
+    cardOffsetY = parseInt(e.target.value, 10);
+    document.getElementById('offsetVal').textContent = cardOffsetY;
+  });
+
+  const hands = new Hands({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  });
+
+  hands.setOptions({
+    maxNumHands: 1,
+    modelComplexity: 1,
+    minDetectionConfidence: 0.65,
+    minTrackingConfidence: 0.65
+  });
+
+  let latestLandmarks = null;
+
+  hands.onResults((results) => {
+    const now = performance.now();
+    if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+      latestLandmarks = results.multiHandLandmarks[0];
+      handWasVisible = true;
+      lastSeenTime = now;
+    } else {
+      latestLandmarks = null;
+      if (illusionArmed && handWasVisible && (now - lastSeenTime > DISAPPEAR_DELAY_MS)) {
+        illusionArmed = false;
+      }
+    }
+  });
+
+  async function renderLoop() {
+    if (video.readyState >= 2) {
+      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+
+      await hands.send({ image: video });
+
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      if (illusionArmed && latestLandmarks) {
+        const thumbTip = latestLandmarks[4];
+        const indexTip = latestLandmarks[8];
+        const wrist = latestLandmarks[0];
+        const middleBase = latestLandmarks[9];
+
+        const tx = (1 - thumbTip.x) * canvas.width;
+        const ty = thumbTip.y * canvas.height;
+        const ix = (1 - indexTip.x) * canvas.width;
+        const iy = indexTip.y * canvas.height;
+
+        const wx = (1 - wrist.x) * canvas.width;
+        const wy = wrist.y * canvas.height;
+        const mx = (1 - middleBase.x) * canvas.width;
+        const my = middleBase.y * canvas.height;
+
+        const gripX = (tx + ix) / 2;
+        const gripY = (ty + iy) / 2;
+        const angle = Math.atan2(my - wy, mx - wx) + Math.PI / 2;
+        const handSize = Math.hypot(mx - wx, my - wy);
+        const targetW = handSize * 1.45 * cardScale;
+
+        if (smoothX === null) {
+          smoothX = gripX;
+          smoothY = gripY;
+          smoothAngle = angle;
+          smoothWidth = targetW;
+        } else {
+          smoothX += (gripX - smoothX) * LERP;
+          smoothY += (gripY - smoothY) * LERP;
+          smoothAngle += (angle - smoothAngle) * LERP;
+          smoothWidth += (targetW - smoothWidth) * LERP;
+        }
+
+        const cardW = smoothWidth;
+        const cardH = cardW * 1.4;
+
+        ctx.save();
+        ctx.translate(smoothX, smoothY + cardOffsetY);
+        ctx.rotate(smoothAngle);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetX = 4;
+        ctx.shadowOffsetY = 6;
+        ctx.drawImage(cardCanvas, -cardW / 2, -cardH * 0.78, cardW, cardH);
+        ctx.restore();
+      }
+    }
+    requestAnimationFrame(renderLoop);
+  }
+
+  startBtn.addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      });
+      video.srcObject = stream;
+      await video.play();
+      startScreen.style.display = 'none';
+      armIllusion();
+      renderLoop();
+    } catch (err) {
+      alert('Błąd kamery (wymagane HTTPS i zgoda w przeglądarce): ' + err.message);
+    }
+  });
+</script>
+</body>
+</html>
